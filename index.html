@@ -1981,6 +1981,12 @@
     // actually visible, then re-scroll to it once the layout settles.
     function openDetailsForHash(){
       var hash = window.location.hash;
+      // ?open=week-6 works like #week-6 but never makes the browser
+      // jump on its own (safer inside a Moodle embed)
+      var q = null;
+      try { q = new URLSearchParams(window.location.search).get('open'); } catch (e) {}
+      var fromQuery = false;
+      if ((!hash || hash.length < 2) && q) { hash = '#' + q; fromQuery = true; }
       if (!hash || hash.length < 2) return;
       var target;
       try { target = document.getElementById(decodeURIComponent(hash.slice(1))); }
@@ -1995,10 +2001,18 @@
         }
         el = el.parentElement;
       }
-      if (openedAny) {
-        requestAnimationFrame(function(){
-          target.scrollIntoView({ behavior: 'instant', block: 'start' });
-        });
+      // Scroll only this page (never a Moodle page around an embed), and
+      // land exactly on the target. Repeat once images and fonts have
+      // loaded, because they change the page height after the first jump.
+      function land(){
+        var mt = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+        window.scrollTo({ top: target.getBoundingClientRect().top + window.pageYOffset - mt, behavior: 'instant' });
+      }
+      requestAnimationFrame(land);
+      if (!openDetailsForHash.done) {
+        openDetailsForHash.done = true;
+        window.addEventListener('load', function(){ land(); setTimeout(land, 300); });
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(land);
       }
     }
 
@@ -2104,7 +2118,8 @@
 
       // If a current week is set, scroll it into view on load.
       if (matchedIndex !== -1 && slot.children[matchedIndex]) {
-        slot.children[matchedIndex].scrollIntoView({ behavior: 'instant', inline: 'start', block: 'nearest' });
+        // scroll the row only, never the page or a parent page
+        slot.scrollLeft += slot.children[matchedIndex].getBoundingClientRect().left - slot.getBoundingClientRect().left;
       }
 
       // Click-to-scroll arrows (hidden on touch-sized screens via CSS —
