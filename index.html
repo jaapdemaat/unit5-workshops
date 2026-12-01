@@ -1969,6 +1969,35 @@
 
 <script>
   (function(){
+    // Phase view for Moodle embeds: ?phase=1, 2 or 3 shows only that
+    // phase's intro and weeks, without the header, sidebar or overview.
+    var ph = null;
+    try { ph = new URLSearchParams(window.location.search).get('phase'); } catch (e) {}
+    if (!/^[123]$/.test(ph || '')) return;
+    var n = +ph, cur = 0, main = document.querySelector('main.content');
+    if (!main) return;
+    Array.prototype.forEach.call(main.children, function(el){
+      if (el.classList.contains('phase-intro')) cur++;
+      var keep = cur === n || (n === 3 && el.id === 'eoto');
+      if (!keep) el.style.display = 'none';
+    });
+    document.documentElement.classList.add('phase-only');
+    var st = document.createElement('style');
+    st.textContent = '.phase-only header.top,.phase-only aside.sidebar{display:none!important}' +
+      '.phase-only .layout{display:block!important;max-width:none!important}' +
+      '.phase-only main.content{max-width:none!important;padding:16px clamp(16px,3vw,32px) 24px!important}' +
+      '.phase-only .phase-note{font-size:.9rem;margin:32px 0 8px;padding-top:12px;border-top:1px solid #e2e5f0}';
+    document.head.appendChild(st);
+    var note = document.createElement('p');
+    note.className = 'phase-note';
+    note.innerHTML = 'Showing Phase ' + n + ' only. <a href="./" target="_blank">Open the full workshop sequence ↗</a>';
+    main.appendChild(note);
+  })();
+</script>
+
+
+<script>
+  (function(){
     document.getElementById('printBtn').addEventListener('click', function(){
       window.print();
     });
