@@ -773,3 +773,7 @@
     .layout{ display:block; }
     section{ break-inside: avoid; }
   }
+
+/* Past weeks: same treatment as the Stage 2 timetable (.roadmap-item.past) */
+.current-week-card.past, .roadmap-item.past{ opacity:.45; }
+.current-week-card.past:hover, .roadmap-item.past:hover{ opacity:1; }

@@ -2097,11 +2097,47 @@
   })();
 
   (function(){
-    // Set this each term to control the "This week" highlight below — no
-    // calendar dates involved, so the site is reusable unchanged next year.
-    // 0 = no highlight (shows weeks 1-3 by default). Otherwise set to
-    // whichever week number is current (1-13).
-    var CURRENT_WEEK = 0;
+  /* ---------- dates: copied from the Stage 2 timetable (same TERMS, same week maths) ----------
+     Weeks are numbers, so the page rolls over each year by itself. Add a TERMS line
+     each year once UAL publishes the dates; years not listed are estimated.
+     Preview any day with ?date=2026-11-17 */
+  const TERMS = {
+    2026: {aut:'2026-09-28', spr:'2027-01-11', sum:'2027-04-12'},
+    2027: {aut:'2027-09-27', spr:'2028-01-10', sum:'2028-04-10'},
+  };
+  const pd = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+  const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate()+n);
+  function lastMonSep(y){ const d=new Date(y,8,30); return addD(d, -((d.getDay()+6)%7)); }
+  function secondMonJan(y){ const d=new Date(y,0,1); const first=addD(d,(8-d.getDay())%7); return addD(first,7); }
+  function terms(y){
+    if (TERMS[y]) return {aut:pd(TERMS[y].aut), spr:pd(TERMS[y].spr), sum:pd(TERMS[y].sum), est:false};
+    const spr = secondMonJan(y+1);
+    return {aut:lastMonSep(y), spr, sum:addD(spr, 13*7), est:true};
+  }
+  function weekStart(T, n){
+    if (n <= 11) return addD(T.aut, (n-1)*7);
+    if (n <= 15) return addD(T.spr, (n-12)*7);
+    if (n <= 20) return addD(T.spr, (n-11)*7);   // spring week 5 is the academic break
+    return addD(T.sum, (n-21)*7);
+  }
+  function weekOf(T, d){
+    for (let n=1;n<=30;n++){ const s=weekStart(T,n); if (d>=s && d<addD(s,7)) return n; }
+    return 0;
+  }
+  let today = new Date(); today = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  try { const q = new URLSearchParams(location.search); if (q.get('date')) today = pd(q.get('date')); } catch(e){}
+  let Y = today.getFullYear();
+  if (today < addD(terms(Y).aut, -7) && today < addD(terms(Y-1).sum, 10*7)) Y -= 1;
+  const T = terms(Y);
+  const curW = weekOf(T, today);
+  const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const fmt = d => `${d.getDate()} ${MON[d.getMonth()]}`;
+  // Unit 5 workshops are on Wednesdays: a week is past once its Wednesday has gone
+  const wsDay = n => addD(weekStart(T, n), 2);
+  const isPastWk = n => wsDay(n) < today && n !== curW;
+
+    // "This week" follows today's date (weeks 1-13); 0 = outside the 13 weeks.
+    var CURRENT_WEEK = (curW >= 1 && curW <= 13) ? curW : 0;
 
     // Full 13-week programme. Weeks 3-10, 12-13 don't have full detail
     // sections yet — add one (see Week 1/2/11 for the pattern) and set
@@ -2140,13 +2176,13 @@
         var tagsHtml = w.tags.map(function(t){ return '<span>' + t + '</span>'; }).join(', ');
         var phaseSuffix = (w.phase === 2 || w.phase === 3 || w.phase === 4) ? 'phase' + w.phase : '';
         var phaseClass = phaseSuffix ? ' cw-tags--' + phaseSuffix : '';
-        var duotoneClass = phaseSuffix ? ' duotone--' + phaseSuffix : '';
-        var timeHtml = w.time ? '<div class="cw-date">' + w.time + '</div>' : '';
+        var duotoneClass = ''; // all week-card images use the Week 1 blue duotone
+        var timeHtml = '<div class="cw-date">Wed ' + fmt(wsDay(w.n)) + (w.time ? ' · ' + w.time : '') + '</div>';
         var linkHtml = '<div class="cw-link">' + (w.hasDetail ? 'View full session →' : 'See what\'s coming →') + '</div>';
         var badgeHtml = statusLabel ? '<span class="status">' + statusLabel + '</span>' : '';
         var imageHtml = w.image ? '<img src="' + w.image + '" alt="">' : placeholderVisual;
         var wkHtml = '<span class="wk">W' + w.n + '</span>';
-        return '<a class="current-week-card" href="' + w.anchor + '">' +
+        return '<a class="current-week-card' + (isPastWk(w.n) ? ' past' : '') + '" href="' + w.anchor + '">' +
           '<div class="visual duotone' + duotoneClass + '">' + badgeHtml + imageHtml + wkHtml + '</div>' +
           '<div class="body">' +
             '<div class="cw-title">Week ' + w.n + ' — ' + w.title + '</div>' +
@@ -2158,6 +2194,17 @@
       }
 
       var matchedIndex = (CURRENT_WEEK >= 1 && CURRENT_WEEK <= weeks.length) ? CURRENT_WEEK - 1 : -1;
+      // Outside term weeks: scroll to the next workshop still to come (no badge)
+      var scrollIndex = matchedIndex;
+      if (scrollIndex === -1) { for (var i = 0; i < weeks.length; i++){ if (!isPastWk(weeks[i].n)) { scrollIndex = i; break; } } }
+
+      // Full Programme list: grey out past weeks, mark this week (same rule as the cards)
+      document.querySelectorAll('#programme .roadmap-item').forEach(function(a){
+        var m = /Week (\d+)/.exec(a.textContent); if (!m) return;
+        var n = +m[1];
+        if (isPastWk(n)) a.classList.add('past');
+        if (n === CURRENT_WEEK) { var ch = a.querySelector('.chip'); a.insertAdjacentHTML('beforeend', '<span class="' + (ch ? ch.className : 'chip') + '">This week</span>'); }
+      });
 
       // Render every week in one scrollable row — only the matched week
       // (if any) gets the "This week" badge.
@@ -2166,11 +2213,16 @@
         return cardHTML(w, label);
       }).join('');
 
-      // If a current week is set, scroll it into view on load.
-      if (matchedIndex !== -1 && slot.children[matchedIndex]) {
-        // scroll the row only, never the page or a parent page
-        slot.scrollLeft += slot.children[matchedIndex].getBoundingClientRect().left - slot.getBoundingClientRect().left;
+      // Scroll this week (or the next one to come) into view on load.
+      function scrollToWeek(){
+        if (scrollIndex > 0 && slot.children[scrollIndex]) {
+          // scroll the row only, never the page or a parent page
+          var target = slot.scrollLeft + slot.children[scrollIndex].getBoundingClientRect().left - slot.getBoundingClientRect().left;
+          slot.scrollTo({ left: target, behavior: 'instant' });
+        }
       }
+      scrollToWeek();
+      window.addEventListener('load', scrollToWeek);
 
       // Click-to-scroll arrows (hidden on touch-sized screens via CSS —
       // swipe works fine there without them).
