@@ -2206,6 +2206,43 @@
         if (n === CURRENT_WEEK) { var ch = a.querySelector('.chip'); a.insertAdjacentHTML('beforeend', '<span class="' + (ch ? ch.className : 'chip') + '">This week</span>'); }
       });
 
+      // Calendar view for the Moodle "Unit 5 calendar" section: ?embed=calendar
+      // shows only the 13-week list, with each Wednesday's date. Rows open the
+      // full page in a new tab. Same past/this-week rule as above.
+      var emb = null;
+      try { emb = new URLSearchParams(window.location.search).get('embed'); } catch (e) {}
+      if (emb === 'calendar') {
+        var prog = document.getElementById('programme');
+        document.documentElement.classList.add('cal-only');
+        Array.prototype.forEach.call(document.querySelector('main.content').children, function(el){
+          if (el !== prog) el.style.display = 'none';
+        });
+        var cst = document.createElement('style');
+        cst.textContent = '.cal-only header.top,.cal-only aside.sidebar,.cal-only footer,.cal-only #programme>h2,.cal-only #programme>p{display:none!important}' +
+          '.cal-only .layout{display:block!important;max-width:none!important;padding:0!important}' +
+          '.cal-only main.content{max-width:none!important;padding:8px clamp(16px,3vw,32px) 16px!important}' +
+          '.cal-only #programme{padding:0;border-top:none}' +
+          '.cal-only .cal-date{flex:0 0 auto;width:84px;font-size:.8rem;color:var(--muted)}' +
+          '@media (max-width:560px){.cal-only .roadmap-item{flex-wrap:wrap;gap:4px 16px}.cal-only .roadmap-item .rtitle{flex-basis:100%;order:3}}';
+        document.head.appendChild(cst);
+        prog.querySelectorAll('.roadmap-item').forEach(function(a){
+          var m = /Week (\d+)/.exec(a.textContent); if (!m) return;
+          var wk = a.querySelector('.wk');
+          wk.insertAdjacentHTML('afterend', '<span class="cal-date">Wed ' + fmt(wsDay(+m[1])) + '</span>');
+          a.setAttribute('href', './' + a.getAttribute('href'));
+          a.setAttribute('target', '_blank');
+          if (+m[1] === CURRENT_WEEK) a.setAttribute('aria-current', 'date');
+        });
+        // Long frame (phone): scroll this frame only so this week sits near the top
+        var calNow = prog.querySelector('[aria-current]') || prog.querySelector('.roadmap-item:not(.past)');
+        function calScroll(){
+          if (!calNow || document.documentElement.scrollHeight <= window.innerHeight + 2) return;
+          var prev = calNow.previousElementSibling || calNow;
+          window.scrollTo({ top: prev.getBoundingClientRect().top + window.pageYOffset - 8, behavior: 'instant' });
+        }
+        calScroll(); window.addEventListener('load', calScroll);
+      }
+
       // Render every week in one scrollable row — only the matched week
       // (if any) gets the "This week" badge.
       slot.innerHTML = weeks.map(function(w){
